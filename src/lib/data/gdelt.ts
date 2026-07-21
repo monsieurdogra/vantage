@@ -1,15 +1,16 @@
 /**
- * GDELT DOC 2.0 news client. Free, no key, and CORS-open, so unlike NewsAPI it
- * works in a deployed browser build — not just localhost. Returns real news
- * articles filtered to a date window, for "what was in the news around here"
+ * News-by-date lookups (GDELT DOC 2.0), for "what was in the news around here"
  * context on a clicked chart point. Never presented as the cause of a move.
  *
- * GDELT asks for <= 1 request / 5s; we serialize requests and cache results.
+ * Routed through our own /api/news proxy rather than called directly: GDELT is
+ * CORS-open on a 200 but drops the CORS header on its (frequent) 429s, which
+ * surfaces in the browser as an unrecoverable "Failed to fetch". The proxy sees
+ * the real status, retries server-side, and caches at the edge.
  */
 import type { InstrumentMeta } from "./types";
 import { cached, TTL } from "./cache";
 
-const BASE = "https://api.gdeltproject.org/api/v2/doc/doc";
+const BASE = "/api/news";
 
 export interface Headline {
   title: string;
@@ -44,8 +45,6 @@ function serialized<T>(fn: () => Promise<T>): Promise<T> {
 // into a 1-per-5s limit and trip a 429.
 const inFlight = new Map<string, Promise<Headline[]>>();
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
 // Build "YYYYMMDDHHMMSS" (GDELT's format, no separators).
 function stamp(d: Date): string {
   const iso = d.toISOString(); // 2024-03-01T03:00:00.000Z
@@ -64,48 +63,27 @@ export async function getNewsAround(query: string, date: string, windowDays = 3)
   return run;
 }
 
-/**
- * GDELT throttles hard and answers a 429 with a plain-text notice rather than
- * JSON. One spaced-out retry turns most of those into a successful lookup.
- */
+/** The proxy handles throttling and retries; here we just shape the result. */
 async function fetchWithRetry(query: string, date: string, windowDays: number): Promise<Headline[]> {
-  for (let attempt = 0; attempt < 2; attempt++) {
-    if (attempt > 0) await sleep(6000);
-    const center = new Date(date + (date.length <= 10 ? "T12:00:00Z" : ""));
-    const from = new Date(center.getTime() - windowDays * 86_400_000);
-    const to = new Date(center.getTime() + windowDays * 86_400_000);
-    const q = `${query} sourcelang:english`;
-    const url =
-      `${BASE}?query=${encodeURIComponent(q)}&mode=artlist&format=json&sort=hybridrel` +
-      `&maxrecords=10&startdatetime=${stamp(from)}&enddatetime=${stamp(to)}`;
+  const center = new Date(date + (date.length <= 10 ? "T12:00:00Z" : ""));
+  const from = new Date(center.getTime() - windowDays * 86_400_000);
+  const to = new Date(center.getTime() + windowDays * 86_400_000);
+  const q = `${query} sourcelang:english`;
+  const url =
+    `${BASE}?query=${encodeURIComponent(q)}` +
+    `&maxrecords=10&startdatetime=${stamp(from)}&enddatetime=${stamp(to)}`;
 
-    let text: string;
-    try {
-      const res = await fetch(url);
-      text = await res.text();
-      if (!res.ok && res.status !== 429) throw new Error(`News lookup failed (${res.status})`);
-    } catch (e) {
-      if (attempt === 1) throw e instanceof Error ? e : new Error("News lookup failed.");
-      continue;
-    }
+  const res = await fetch(url);
+  const data: { articles?: GdeltArticle[]; error?: string } = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data?.error || `News lookup failed (${res.status})`);
 
-    try {
-      const data: { articles?: GdeltArticle[] } = JSON.parse(text);
-      return (data?.articles ?? []).map((a) => ({
-        title: a.title,
-        source: a.domain,
-        url: a.url,
-        publishedAt: formatSeenDate(a.seendate),
-        image: a.socialimage || undefined,
-      }));
-    } catch {
-      // Non-JSON body means the rate-limit notice; fall through to the retry.
-      if (attempt === 1) {
-        throw new Error("News service is rate-limiting right now. Wait a few seconds and click again.");
-      }
-    }
-  }
-  return [];
+  return (data?.articles ?? []).map((a) => ({
+    title: a.title,
+    source: a.domain,
+    url: a.url,
+    publishedAt: formatSeenDate(a.seendate),
+    image: a.socialimage || undefined,
+  }));
 }
 
 function formatSeenDate(s: string): string {

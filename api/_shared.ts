@@ -36,6 +36,29 @@ export function buildYahooUrl(params: URLSearchParams): string {
   return `${YAHOO_BASE}/${path}?${out.toString()}`;
 }
 
+/**
+ * GDELT is CORS-open on a 200 but drops the CORS header on a 429, which the
+ * browser reports as an opaque "Failed to fetch" with no status to react to.
+ * Proxying it server-side removes the CORS dependency entirely, lets us see the
+ * real status code, and moves the rate limit onto the (edge-cached) server.
+ */
+export function buildGdeltUrl(params: URLSearchParams): string {
+  const query = params.get("query");
+  if (!query) throw new Error("Missing query");
+  const out = new URLSearchParams({
+    query,
+    mode: "artlist",
+    format: "json",
+    sort: "hybridrel",
+    maxrecords: params.get("maxrecords") ?? "10",
+  });
+  for (const k of ["startdatetime", "enddatetime"]) {
+    const v = params.get(k);
+    if (v) out.set(k, v);
+  }
+  return `https://api.gdeltproject.org/api/v2/doc/doc?${out.toString()}`;
+}
+
 /** Yahoo rejects requests that don't look like they came from a browser. */
 export const YAHOO_HEADERS = {
   "User-Agent":

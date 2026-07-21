@@ -1,6 +1,6 @@
 import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
-import { buildFredUrl, buildYahooUrl, YAHOO_HEADERS } from "./api/_shared";
+import { buildFredUrl, buildYahooUrl, buildGdeltUrl, YAHOO_HEADERS } from "./api/_shared";
 
 /**
  * FRED and Yahoo send no CORS headers, so the browser can't call them directly.
@@ -12,6 +12,7 @@ function apiProxyPlugin(fredKey: string | undefined): Plugin {
   const handlers: Record<string, (p: URLSearchParams) => { url: string; headers?: HeadersInit }> = {
     "/api/fred": (p) => ({ url: buildFredUrl(p, fredKey) }),
     "/api/yahoo": (p) => ({ url: buildYahooUrl(p), headers: YAHOO_HEADERS }),
+    "/api/news": (p) => ({ url: buildGdeltUrl(p) }),
   };
 
   const middleware = (server: { middlewares: { use: Function } }) => {
