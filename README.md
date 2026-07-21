@@ -2,8 +2,8 @@
 
 See your exposure, not a forecast.
 
-Vantage is a historical trends and risk-exposure tool across four asset classes — FX, stocks,
-bonds, and crypto — for anyone who wants to understand how something has actually moved and
+Vantage is a historical trends and risk-exposure tool across four asset classes (FX, stocks,
+bonds, and crypto) for anyone who wants to understand how something has actually moved and
 what that means for their exposure, from retail users (a freelancer billing abroad, a student
 paying foreign tuition) to more institutional-style use (a portfolio held across asset classes,
 aggregate historical VaR, correlation/hedging view).
@@ -15,31 +15,31 @@ power to predict the future, and professionals mostly cannot do it either. So Va
 predicts a price, rate, or yield, and it never suggests what to buy or sell. Every number is one
 of three honest things:
 
-1. A **scenario** ("what if it moves 5%" or "what if yields move 50bp") — exposure, not likelihood.
-2. A legitimate **model-implied reference value** — for FX, the covered-interest-rate-parity
+1. A **scenario** ("what if it moves 5%" or "what if yields move 50bp"): exposure, not likelihood.
+2. A legitimate **model-implied reference value**: for FX, the covered-interest-rate-parity
    forward (the no-arbitrage rate a bank would price a lock off of); for bonds, a curve-implied
    forward yield. Neither is a prediction.
-3. A **historical risk metric** — volatility, Value-at-Risk, Expected Shortfall, and correlation,
+3. A **historical risk metric**: volatility, Value-at-Risk, Expected Shortfall, and correlation,
    all computed from how the instrument or portfolio has actually moved in the past. Descriptive,
    not projective.
 
 Historical charts, curated market events, and on-demand news headlines are shown as **context
-only**, clearly labelled. Event markers describe what happened on a date — they never claim to
+only**, clearly labelled. Event markers describe what happened on a date; they never claim to
 explain why a specific move happened.
 
 ## What it does
 
 - **Explore**: pick an asset class (FX, stocks, bonds, crypto) and an instrument, see its live
-  value, historical chart with selectable ranges (1D · 1W · 1M · 6M · YTD · 1Y · 5Y · Max — true
+  value, historical chart with selectable ranges (1D · 1W · 1M · 6M · YTD · 1Y · 5Y · Max; true
   intraday for crypto/stocks, daily close for FX/bonds), a what-if scenario table, and a full
   historical risk/return summary (annualized return, total return, volatility, max drawdown,
   best/worst period, % up periods, VaR, Expected Shortfall). FX supports any base/quote pair
   (USD/INR, EUR/CAD, …) and adds the interest-rate-parity forward and a provider-markup fee reveal.
 - **Portfolio**: hold positions across any mix of asset classes with a cost basis, see per-position
-  and total gain/loss, market value, and allocation — all converted to one base currency you pick.
+  and total gain/loss, market value, and allocation, all converted to one base currency you pick.
   Plus aggregate historical VaR/Expected Shortfall, the diversification benefit versus the sum of
   individual positions' VaR, and a correlation matrix. (Bonds are tracked by face value with yield
-  as context — no unit-price P&L, since a yield isn't a price.)
+  as context, no unit-price P&L, since a yield isn't a price.)
 - **Event context**: hand-curated major market events plus markers computed from each asset's own
   highs, lows, deepest drawdown, and sharpest moves, all plotted on the chart. Click any point for
   real news headlines around that date.
@@ -136,10 +136,10 @@ src/
   GDELT asks for ≤1 request every 5s, so news lookups are serialized and cached; results are broad
   web coverage filtered to English, not a curated wire feed. If a clicked date has no news, the
   chart's curated + computed markers still fully describe the move.
-- **Curated events are hand-maintained** and will go stale — they cover a fixed set of well-known
+- **Curated events are hand-maintained** and will go stale; they cover a fixed set of well-known
   events, not every notable move.
 - **Bond forward yields** use a simple two-point curve interpolation, not a full bootstrapped
-  forward curve — a reasonable approximation, not institutional-grade curve construction.
+  forward curve, a reasonable approximation, not institutional-grade curve construction.
 
 ## What this is not
 
