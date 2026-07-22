@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
-import { getNewsAround, type Headline } from "../../lib/data/gdelt";
+import { getNewsAround, type Headline } from "../../lib/data/news";
 
 interface Props {
   query: string;
   date: string;
 }
 
-/** News context around a clicked chart date, via GDELT (works in production). */
+/** News context around a clicked chart date, fetched via the /api/news proxy. */
 export default function NewsPanel({ query, date }: Props) {
   const [headlines, setHeadlines] = useState<Headline[] | null>(null);
   const [loading, setLoading] = useState(false);

@@ -5,7 +5,7 @@ import { useAssetHistory } from "../../state/useAssetHistory";
 import { defaultRange, type TimeRange } from "../../lib/data/ranges";
 import { eventsFor } from "../../lib/data/events";
 import { computeExtremes } from "../../lib/finance/extremes";
-import { newsQuery } from "../../lib/data/gdelt";
+import { newsQuery } from "../../lib/data/news";
 import HistoryChart from "../charts/HistoryChart";
 import TimeRangePicker from "../charts/TimeRangePicker";
 import NewsPanel from "../charts/NewsPanel";

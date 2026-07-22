@@ -37,26 +37,67 @@ export function buildYahooUrl(params: URLSearchParams): string {
 }
 
 /**
- * GDELT is CORS-open on a 200 but drops the CORS header on a 429, which the
- * browser reports as an opaque "Failed to fetch" with no status to react to.
- * Proxying it server-side removes the CORS dependency entirely, lets us see the
- * real status code, and moves the rate limit onto the (edge-cached) server.
+ * Google News RSS, date-bounded with the `after:`/`before:` search operators.
+ *
+ * Chosen over GDELT, which was measured at roughly a 1-in-6 success rate with
+ * 11-16s latency because of aggressive per-IP throttling, and which drops its
+ * CORS header on a 429 (surfacing in the browser as an unrecoverable "Failed to
+ * fetch"). Google News answers in under two seconds, needs no key, and returns
+ * mainstream sources. It is RSS, so the proxy parses it into JSON.
  */
-export function buildGdeltUrl(params: URLSearchParams): string {
+export function buildNewsUrl(params: URLSearchParams): string {
   const query = params.get("query");
-  if (!query) throw new Error("Missing query");
-  const out = new URLSearchParams({
-    query,
-    mode: "artlist",
-    format: "json",
-    sort: "hybridrel",
-    maxrecords: params.get("maxrecords") ?? "10",
-  });
-  for (const k of ["startdatetime", "enddatetime"]) {
-    const v = params.get(k);
-    if (v) out.set(k, v);
+  const from = params.get("from");
+  const to = params.get("to");
+  if (!query || !from || !to) throw new Error("Missing query/from/to");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) {
+    throw new Error("Bad date");
   }
-  return `https://api.gdeltproject.org/api/v2/doc/doc?${out.toString()}`;
+  const q = `${query} after:${from} before:${to}`;
+  return `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=en-US&gl=US&ceid=US:en`;
+}
+
+export interface ParsedHeadline {
+  title: string;
+  url: string;
+  source: string;
+  publishedAt: string;
+}
+
+const unescapeXml = (s: string) =>
+  s
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+    .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'").replace(/&apos;/g, "'").replace(/&amp;/g, "&")
+    .trim();
+
+const tag = (item: string, name: string) => {
+  const m = item.match(new RegExp(`<${name}[^>]*>([\\s\\S]*?)</${name}>`));
+  return m ? unescapeXml(m[1]) : "";
+};
+
+/** Minimal RSS reader; the edge runtime has no DOMParser. */
+export function parseNewsRss(xml: string, limit: number): ParsedHeadline[] {
+  const items = xml.match(/<item>[\s\S]*?<\/item>/g) ?? [];
+  const out: ParsedHeadline[] = [];
+  for (const item of items.slice(0, limit)) {
+    const rawTitle = tag(item, "title");
+    const source = tag(item, "source");
+    if (!rawTitle) continue;
+    // Google appends " - Source" to every headline; drop the duplication.
+    const title = source && rawTitle.endsWith(` - ${source}`)
+      ? rawTitle.slice(0, -(source.length + 3)).trim()
+      : rawTitle;
+    const date = tag(item, "pubDate");
+    const parsed = date ? new Date(date) : null;
+    out.push({
+      title,
+      url: tag(item, "link"),
+      source: source || "news",
+      publishedAt: parsed && !isNaN(parsed.getTime()) ? parsed.toISOString().slice(0, 10) : "",
+    });
+  }
+  return out;
 }
 
 /** Yahoo rejects requests that don't look like they came from a browser. */

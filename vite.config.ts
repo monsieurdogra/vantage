@@ -1,18 +1,24 @@
 import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
-import { buildFredUrl, buildYahooUrl, buildGdeltUrl, YAHOO_HEADERS } from "./api/_shared";
+import { buildFredUrl, buildYahooUrl, buildNewsUrl, parseNewsRss, YAHOO_HEADERS } from "./api/_shared";
 
 /**
- * FRED and Yahoo send no CORS headers, so the browser can't call them directly.
- * In production these run as Vercel edge functions (api/fred.ts, api/yahoo.ts);
- * this plugin serves the identical routes during `vite dev` / `vite preview`
- * using the same URL builders, so both environments behave the same.
+ * The upstreams behind these routes send no CORS headers, so the browser can't
+ * call them directly. In production they run as Vercel edge functions
+ * (api/*.ts); this plugin serves the identical routes during `vite dev` /
+ * `vite preview` using the same URL builders, so both behave the same.
  */
+interface Route {
+  url: string;
+  headers?: HeadersInit;
+  rss?: boolean;
+}
+
 function apiProxyPlugin(fredKey: string | undefined): Plugin {
-  const handlers: Record<string, (p: URLSearchParams) => { url: string; headers?: HeadersInit }> = {
+  const handlers: Record<string, (p: URLSearchParams) => Route> = {
     "/api/fred": (p) => ({ url: buildFredUrl(p, fredKey) }),
     "/api/yahoo": (p) => ({ url: buildYahooUrl(p), headers: YAHOO_HEADERS }),
-    "/api/news": (p) => ({ url: buildGdeltUrl(p) }),
+    "/api/news": (p) => ({ url: buildNewsUrl(p), rss: true }),
   };
 
   const middleware = (server: { middlewares: { use: Function } }) => {
@@ -20,9 +26,13 @@ function apiProxyPlugin(fredKey: string | undefined): Plugin {
       server.middlewares.use(route, async (req: any, res: any) => {
         try {
           const params = new URL(req.url ?? "", "http://localhost").searchParams;
-          const { url, headers } = build(params);
+          const { url, headers, rss } = build(params);
           const upstream = await fetch(url, { headers });
-          const body = await upstream.text();
+          const raw = await upstream.text();
+          // The news upstream is RSS; match what the edge function returns.
+          const body = rss
+            ? JSON.stringify({ articles: parseNewsRss(raw, Math.min(Number(params.get("limit")) || 10, 25)) })
+            : raw;
           res.statusCode = upstream.status;
           res.setHeader("content-type", "application/json");
           res.end(body);

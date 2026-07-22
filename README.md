@@ -52,7 +52,7 @@ explain why a specific move happened.
 | Stocks / ETFs | Yahoo Finance chart API | none | yes |
 | Bonds/yields | FRED (St. Louis Fed) | `FRED_KEY` | yes |
 | Crypto | CoinGecko | none | no |
-| News context | GDELT DOC 2.0 | none | no |
+| News context | Google News RSS | none | yes |
 
 Only one secret exists, `FRED_KEY`, and it is **server-side only**: note the absence of a `VITE_`
 prefix, which is what keeps it out of the client bundle. Copy `.env.example` to `.env.local` and
@@ -130,8 +130,11 @@ src/
 - **Crypto history is capped at 365 days.** CoinGecko's public tier rejects any window starting
   more than a year back (error 10012), so the 5Y and Max presets are clamped to the last year for
   crypto rather than failing.
-- **News lookups are throttled too.** GDELT allows roughly one request every 5 seconds per IP;
-  requests are serialized, de-duplicated, cached for a day, and retried once on a 429.
+- **News is date-bounded search, not a curated feed.** Headlines come from Google News RSS via
+  `after:`/`before:` operators, proxied and parsed to JSON server-side, then edge-cached for a day.
+  An earlier GDELT implementation was dropped: it measured roughly a 1-in-6 success rate at 11-16s
+  latency under its per-IP throttle, and it omits CORS headers on a 429, which reaches the browser
+  as an unrecoverable "Failed to fetch".
 - **News headlines come from GDELT** (free, no key, CORS-open, so they work in a deployed build).
   GDELT asks for ≤1 request every 5s, so news lookups are serialized and cached; results are broad
   web coverage filtered to English, not a curated wire feed. If a clicked date has no news, the
