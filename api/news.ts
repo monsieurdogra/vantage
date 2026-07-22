@@ -2,8 +2,6 @@ import { buildGdeltUrl } from "./_shared";
 
 export const config = { runtime: "edge" };
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
 /**
  * Proxies GDELT news lookups. GDELT throttles to roughly one request every five
  * seconds per IP and answers a 429 with a plain-text notice and no CORS header,
@@ -22,15 +20,15 @@ export default async function handler(request: Request): Promise<Response> {
     });
   }
 
-  // GDELT routinely takes ~10s to answer, so cap each attempt and allow only
-  // one retry: three slow attempts would exceed the function's time budget and
-  // surface as a 504 instead of a useful error.
-  for (let attempt = 0; attempt < 2; attempt++) {
-    if (attempt > 0) await sleep(500);
+  // GDELT is slow: a successful lookup measured ~14s, and a rate-limit notice
+  // ~11s. So allow a single attempt with a budget that actually fits its
+  // latency; retrying would blow the function's time limit and turn a usable
+  // answer into a 504. Successes are edge-cached for a day.
+  for (let attempt = 0; attempt < 1; attempt++) {
     try {
       const upstream = await fetch(upstreamUrl, {
         headers: { "User-Agent": "vantage/1.0" },
-        signal: AbortSignal.timeout(10_000),
+        signal: AbortSignal.timeout(20_000),
       });
       const body = await upstream.text();
       // A non-JSON body is GDELT's rate-limit notice; treat it as retryable.
